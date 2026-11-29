@@ -16,6 +16,8 @@ LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push"
 
 
 def push_line_message(user: dict, reminder: dict, text: str) -> bool:
+    from line_links import web_link
+    text = web_link(text)
     token = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "")
     if not token:
         print(f"[模擬] 未設定 LINE Token，未實際推送：{text}")

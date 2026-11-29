@@ -453,53 +453,52 @@ with pages[0]:
             st.success("LINE 帳號已綁定")
         else:
             st.info("尚未綁定 LINE。請依 README 設定綁定碼，並在 LINE 輸入「綁定 <綁定碼>」。")
-        with st.form("reminder_settings"):
-            class_reminders = st.checkbox(
-                "接收課後提醒與未排入警示",
-                value=current_user.get("reminders_enabled", True),
-            )
-            study_reminders = st.checkbox(
-                "接收讀書開始提醒與結束進度確認",
-                value=current_user.get("study_reminders_enabled", False),
-            )
-            ai_configured = ai_is_configured()
-            ai_after_class_enabled = st.checkbox(
-                "同意使用 AI 整理課後筆記並建議複習任務",
-                value=current_user.get("ai_after_class_enabled") is True,
-                key="ai_after_class_enabled",
-                disabled=(
-                    not demo_mode
-                    and not ai_configured
-                    and current_user.get("ai_after_class_enabled") is not True
-                ),
-            )
-            if demo_mode:
-                st.caption("展示模式不會呼叫 LINE 或 OpenAI；此處僅模擬提醒及 AI 同意設定。")
-            else:
-                st.caption(
-                    "啟用後，課程名稱、你輸入的筆記與 1–5 自評進度會傳送至 OpenAI；"
-                    "AI 建議的任務仍須由你在 LINE 確認才會新增。OpenAI API 可能依帳戶方案計費。"
+        if not personal_staging:
+            with st.form("reminder_settings"):
+                class_reminders = st.checkbox(
+                    "接收課後提醒與未排入警示",
+                    value=current_user.get("reminders_enabled", True),
                 )
-                if not ai_configured:
-                    st.caption("設定 OPENAI_API_KEY 與 OPENAI_MODEL 後，才能啟用課後 AI 整理。")
-            if st.form_submit_button("儲存提醒設定", disabled=personal_staging):
-                def save_reminder_settings():
-                    user = {
-                        **current_user,
-                        "user_id": USER_ID,
-                        "reminders_enabled": class_reminders,
-                        "study_reminders_enabled": study_reminders,
-                        "ai_after_class_enabled": ai_after_class_enabled,
-                    }
-                    update_json(
-                        data_path("users"),
-                        lambda rows: [
-                            row for row in rows if row.get("user_id") != USER_ID
-                        ] + [user],
+                study_reminders = st.checkbox(
+                    "接收讀書開始提醒與結束進度確認",
+                    value=current_user.get("study_reminders_enabled", False),
+                )
+                ai_configured = ai_is_configured()
+                ai_after_class_enabled = st.checkbox(
+                    "同意使用 AI 整理課後筆記並建議複習任務",
+                    value=current_user.get("ai_after_class_enabled") is True,
+                    key="ai_after_class_enabled",
+                    disabled=(
+                        not demo_mode
+                        and not ai_configured
+                        and current_user.get("ai_after_class_enabled") is not True
+                    ),
+                )
+                if demo_mode:
+                    st.caption("展示模式不會呼叫 LINE 或 OpenAI；此處僅模擬提醒及 AI 同意設定。")
+                else:
+                    st.caption(
+                        "啟用後，課程名稱、你輸入的筆記與 1–5 自評進度會傳送至 OpenAI；"
+                        "AI 建議的任務仍須由你在 LINE 確認才會新增。OpenAI API 可能依帳戶方案計費。"
                     )
-                safely(save_reminder_settings, "提醒設定已儲存")
-
-
+                    if not ai_configured:
+                        st.caption("設定 OPENAI_API_KEY 與 OPENAI_MODEL 後，才能啟用課後 AI 整理。")
+                if st.form_submit_button("儲存提醒設定", disabled=personal_staging):
+                    def save_reminder_settings():
+                        user = {
+                            **current_user,
+                            "user_id": USER_ID,
+                            "reminders_enabled": class_reminders,
+                            "study_reminders_enabled": study_reminders,
+                            "ai_after_class_enabled": ai_after_class_enabled,
+                        }
+                        update_json(
+                            data_path("users"),
+                            lambda rows: [
+                                row for row in rows if row.get("user_id") != USER_ID
+                            ] + [user],
+                        )
+                    safely(save_reminder_settings, "提醒設定已儲存")
 
         st.divider()
         st.markdown("**筆記庫週次設定**")

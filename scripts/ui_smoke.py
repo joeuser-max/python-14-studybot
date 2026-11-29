@@ -123,6 +123,7 @@ def main():
                     expect(page.locator(".matrix .cell")).to_have_count(224)
                     # Resize a pending card by dragging its right-hand handle.
                     grip = page.locator(".cards .card").first.locator(".grip")
+                    grip.scroll_into_view_if_needed()
                     bounds = grip.bounding_box()
                     assert bounds is not None
                     center_x = bounds["x"] + bounds["width"] / 2
@@ -138,34 +139,41 @@ def main():
                     # new physical drag; otherwise the drag begins on a stale node.
                     page.wait_for_timeout(1000)
 
-                    # Select a visible top-row empty destination. Earlier the
-                    # T+4 20:00 cell was outside the viewport, so dragging the
-                    # pointer moved the Streamlit wrapper rather than the task.
-                    # T+1 Saturday 08:00 is a valid unoccupied two-hour slot.
+                    # 11:00–13:00 on T+1 is free in every weekday of the
+                    # standard fixture and inside every pending task deadline.
+                    # A weekend-only target can exceed a five-day deadline.
+                    source_locator = page.locator(".cards .card").first
+                    source_locator.evaluate("(el) => el.scrollIntoView({block:'center', inline:'nearest'})")
+                    page.wait_for_timeout(300)
+                    dates = page.locator(".matrix .cell[data-clock='08:00']").evaluate_all(
+                        "(cells) => cells.map(c => c.dataset.date)")
+                    target_day = dates[1]
+                    target_locator = page.locator(f".matrix .cell[data-date='{target_day}'][data-clock='11:00']")
                     page.evaluate("""() => {
                       window.__cpDragTrace = [];
-                      for (const type of ["dragstart","dragenter","dragover","drop","dragend"]) {
-                        document.addEventListener(type, (event) => {
-                          const name = event.target && event.target.className;
-                          window.__cpDragTrace.push(type + ":" + String(name));
+                      for (const type of ["pointerdown","pointerup","pointercancel"]) {
+                        document.addEventListener(type, event => {
+                          const first = event.composedPath()[0];
+                          window.__cpDragTrace.push(type + ":" + String(first && first.className));
                         }, true);
                       }
                     }""")
-                    # HTML5 DnD needs a real pointer journey to fire dragover/
-                    # drop reliably in Chrome (the direct drag_to shortcut can miss
-                    # nested CSS-grid destinations after a Streamlit remount).
-                    source = page.locator(".cards .card").first.bounding_box()
-                    target = page.locator(".matrix .cell").nth(1).bounding_box()
+                    source = source_locator.bounding_box()
+                    target = target_locator.bounding_box()
                     assert source is not None and target is not None
                     sx, sy = source["x"] + 17, source["y"] + source["height"] / 2
                     tx, ty = target["x"] + target["width"] / 2, target["y"] + target["height"] / 2
+                    assert 0 < sy < 900 and 0 < ty < 900, (source,target)
                     page.mouse.move(sx, sy)
                     page.mouse.down()
                     page.mouse.move(sx + 15, sy + 8, steps=4)
+                    expect(page.locator(".drag-source")).to_have_count(1, timeout=5000)
                     page.mouse.move(tx, ty, steps=18)
+                    expect(page.locator(".drop-preview")).to_be_visible(timeout=5000)
+                    assert page.locator(".drop-preview.invalid").count() == 0, page.locator(".drop-preview").inner_text()
                     page.mouse.up()
                     page.wait_for_timeout(900)
-                    print("HTML5 drag trace:", page.evaluate("window.__cpDragTrace"), flush=True)
+                    print("Pointer drag trace:", page.evaluate("window.__cpDragTrace"), flush=True)
                     problems = page.get_by_text("規劃操作未儲存：", exact=False).all_text_contents()
                     assert not problems, "排程操作被後端拒絕：" + " ; ".join(problems)
                     expect(page.locator(".cards .card")).to_have_count(7, timeout=25000)
@@ -175,6 +183,7 @@ def main():
                     # not by moving it back to pending. The task count stays four.
                     placed_handle=page.locator(".event.study").first.locator(".resize-handle")
                     expect(placed_handle).to_be_visible(timeout=25000)
+                    placed_handle.scroll_into_view_if_needed()
                     hb=placed_handle.bounding_box()
                     assert hb is not None
                     hx,hy=hb["x"]+hb["width"]/2,hb["y"]+hb["height"]/2
@@ -191,7 +200,8 @@ def main():
                     expect(page.get_by_role("button", name="確認偏好並一鍵安排")).to_be_visible()
                     # The top row T+3 / 08:00 has no fixed classes or existing
                     # study schedule in the demonstration fixture.
-                    page.locator(".matrix .cell").nth(3).click()
+                    green_day = dates[3]
+                    page.locator(f".matrix .cell[data-date='{green_day}'][data-clock='08:00']").click()
                     expect(page.locator(".matrix .cell.preferred")).to_have_count(2, timeout=25000)
                     # Confirm triggers automatic fill; manually placed task stays untouched.
                     page.get_by_role("button", name="確認偏好並一鍵安排").click()
@@ -209,10 +219,62 @@ def main():
                     expect(page.locator(".cards .card.ai")).to_have_count(1,timeout=25000)
                     expect(page.locator(".cards .card.ai")).to_contain_text("30 分鐘")
 
+                    # Mobile-sized Chromium touch context: use real CDP touch
+                    # events, not HTML5 drag_to or a fabricated backend request.
+                    mobile = browser.new_page(viewport={"width": 430, "height": 1000},
+                                              has_touch=True, is_mobile=True, device_scale_factor=1)
+                    try:
+                        mobile.on("pageerror", lambda exc: errors.append(str(exc)))
+                        mobile.goto(URL, wait_until="domcontentloaded")
+                        expect(mobile.locator(".matrix .cell")).to_have_count(224, timeout=25000)
+                        mobile.get_by_text("展示模式（使用獨立的範例資料）", exact=False).click()
+                        mobile.get_by_role("button", name="重設展示資料").click()
+                        expect(mobile.locator(".cards .card")).to_have_count(8, timeout=25000)
+                        mobile.locator(".cards .card").first.evaluate("(el) => el.scrollIntoView({block:'center',inline:'nearest'})")
+                        mobile.wait_for_timeout(400)
+                        src = mobile.locator(".cards .card").first.bounding_box()
+                        # DOM order is date then half-hour inside each period.
+                        # nth(1) is TODAY 08:30, not tomorrow 08:00.
+                        mobile_days = mobile.locator(".matrix .cell[data-clock='08:00']").evaluate_all(
+                            "(cells) => cells.map(c => c.dataset.date)")
+                        touch_target = mobile.locator(f".matrix .cell[data-date='{mobile_days[1]}'][data-clock='08:00']")
+                        assert "past" not in (touch_target.get_attribute("class") or "").split()
+                        dst = touch_target.bounding_box()
+                        assert src is not None and dst is not None
+                        x1, y1 = src["x"] + 16, src["y"] + src["height"]/2
+                        x2, y2 = dst["x"] + dst["width"]/2, dst["y"] + dst["height"]/2
+                        assert 0 < x1 < 430 and 0 < x2 < 430 and 0 < y1 < 1000 and 0 < y2 < 1000, (src, dst)
+                        cdp = mobile.context.new_cdp_session(mobile)
+                        cdp.send("Input.dispatchTouchEvent", {"type":"touchStart",
+                            "touchPoints":[{"x":x1,"y":y1}]})
+                        for i in range(1, 16):
+                            cdp.send("Input.dispatchTouchEvent", {"type":"touchMove",
+                                "touchPoints":[{"x":x1+(x2-x1)*i/15,"y":y1+(y2-y1)*i/15}]})
+                        expect(mobile.locator(".drop-preview")).to_be_visible(timeout=5000)
+                        assert mobile.locator(".drop-preview.invalid").count() == 0, mobile.locator(".drop-preview").inner_text()
+                        cdp.send("Input.dispatchTouchEvent", {"type":"touchEnd","touchPoints":[]})
+                        expect(mobile.locator(".cards .card")).to_have_count(7, timeout=25000)
+                        expect(mobile.locator(".event.study")).to_have_count(4)
+                        # Tap-to-place remains available after a normal rerender.
+                        mobile.locator(".cards .card").first.tap()
+                        expect(mobile.locator(".selection-hint")).to_be_visible()
+                        # The next task may need more than 60 minutes; noon
+                        # on T+2 is free for up to two hours in this fixture.
+                        mobile.locator(f".matrix .cell[data-date='{mobile_days[2]}'][data-clock='11:00']").tap()
+                        expect(mobile.locator(".cards .card")).to_have_count(6, timeout=25000)
+                        expect(mobile.locator(".event.study")).to_have_count(5)
+                        print("Mobile Chromium: touch drag and tap-to-place passed", flush=True)
+                    except Exception:
+                        mobile.screenshot(path=str(output_dir / "classpulse-ui-smoke-failure.png"), full_page=True)
+                        raise
+                    finally:
+                        mobile.close()
+
                     assert not errors, "JavaScript errors: " + "; ".join(errors)
                     print("通過：日週月檢視、五步引導、LINE 一日 Mock、七日拖排與一鍵填滿")
                 except Exception:
-                    page.screenshot(path=str(output_dir / "classpulse-ui-smoke-failure.png"), full_page=True)
+                    if not (output_dir / "classpulse-ui-smoke-failure.png").exists():
+                        page.screenshot(path=str(output_dir / "classpulse-ui-smoke-failure.png"), full_page=True)
                     raise
                 finally:
                     browser.close()
