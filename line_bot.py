@@ -128,6 +128,8 @@ def save_feedback(
 
 
 def reply_line_message(reply_token: str, text: str, choices: list[str] | None = None) -> None:
+    from line_links import web_link
+    text = web_link(text)
     if not reply_token:
         print(f"[LINE Reply 模擬] {text}")
         return
