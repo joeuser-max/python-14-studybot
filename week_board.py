@@ -16,9 +16,9 @@ HTML = """
   </aside>
   <main class="board"><header><strong>未來七日 · 16 節</strong><small>T+0 至 T+6，沒有過去日期</small></header>
     <div class="selection-hint" role="status" aria-live="polite"></div>
+    <div class="board-alert" role="alert" aria-live="polite"></div>
     <div class="matrix"></div>
     <footer>紅：固定課程　黃：外部活動　藍：一般任務　紫：AI 筆記任務　綠：偏好時段（不是硬限制）</footer>
-    <div class="board-alert" role="alert" aria-live="polite"></div>
   </main>
 </div>
 """
@@ -83,8 +83,8 @@ border-left:3px solid;min-height:0}
 .card,.event.study{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .card{min-width:66%;min-height:54px}.card .grip{min-width:16px;height:32px}
 .event .resize-handle{height:10px}.wb.drag-active{cursor:grabbing}.drag-source{opacity:.55}
-.selection-hint{position:sticky;left:0;top:0;z-index:12;font-size:12px;color:#2453a5;background:#eef5ff;border-radius:6px;padding:5px 7px;margin:4px 0;display:none}
-.selection-hint.active{display:block}.drop-preview{z-index:9;pointer-events:none;border:2px dashed #3166cc!important;border-radius:5px;background:#d4e5ffb8;overflow:hidden;font-size:11px;color:#173c7f;padding:3px;line-height:1.2}
+.selection-hint{position:sticky;left:0;top:0;z-index:12;font-size:12px;color:#2453a5;background:#eef5ff;border-radius:6px;padding:5px 7px;margin:4px 0;min-height:28px;visibility:hidden;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.selection-hint.active{visibility:visible}.drop-preview{z-index:9;pointer-events:none;border:2px dashed #3166cc!important;border-radius:5px;background:#d4e5ffb8;overflow:hidden;font-size:11px;color:#173c7f;padding:3px;line-height:1.2}
 .drop-preview.invalid{border-color:#c94352!important;background:#ffcdd2c9;color:#8b1c32}
 .wb.drag-active .matrix{cursor:grabbing}.event.study.selected{outline:2px solid #3166cc;outline-offset:-1px}
 @media(max-width:700px){.card{width:calc(50% - 4px)!important;min-width:0}.card .info{white-space:normal}.event .resize-handle{height:12px}.selection-hint{max-width:calc(100vw - 65px)}}
@@ -101,7 +101,7 @@ export default function(component) {
   matrix.replaceChildren();
   deck.replaceChildren();
   const days=data.days||[], periods=data.periods||[], tasks=data.tasks||[];
-  let selected=null, active=null, frame=0, preview=null;
+  let selected=null, active=null, frame=0, preview=null, previewKey="";
   const errorBox=root.querySelector(".board-alert");
   errorBox.textContent=data.error||"";
   const showError=(message)=>{errorBox.textContent=message;};
@@ -115,18 +115,20 @@ export default function(component) {
   // Resolve targets from actual rendered cell geometry, not HTML5 drop events
   // or document.elementFromPoint(), which can return a shadow host.
   const hint=root.querySelector(".selection-hint");
-  const allCells=()=>Array.from(matrix.querySelectorAll(".cell"));
+  const gridCells=[];
   const timeOf=(c)=>c.dataset.date+"T"+c.dataset.clock+":00+08:00";
   const taskById=(id)=>[...tasks,...(data.scheduled||[])].find(t=>t.task_id===id);
   const boardRect=()=>root.querySelector(".board").getBoundingClientRect();
   function targetAt(x,y){
     const b=boardRect();
     if(x<b.left||x>b.right||y<b.top||y>b.bottom)return null;
-    for(const c of allCells()){
-      const r=c.getBoundingClientRect();
-      if(x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom)return c;
-    }
-    return null;
+    const first=gridCells[0];
+    if(!first)return null;
+    const r=first.getBoundingClientRect();
+    if(r.width<=0||r.height<=0)return null;
+    const col=Math.floor((x-r.left)/r.width),row=Math.floor((y-r.top)/r.height);
+    if(col<0||col>=days.length||row<0||row>=periods.length*2)return null;
+    return gridCells[row*days.length+col]||null;
   }
   function interval(c,minutes){
     const start=Date.parse(timeOf(c));return [start,start+minutes*60000];
@@ -168,9 +170,11 @@ export default function(component) {
     clearChoice();send({type:"drop",task_id:t.task_id,date:c.dataset.date,period:c.dataset.period,
       blocks:Math.ceil(t.minutes/60),duration_minutes:t.minutes});return true;
   }
-  function removePreview(){if(preview){preview.remove();preview=null;}}
+  function removePreview(){if(preview){preview.remove();preview=null;}previewKey="";}
   function drawPreview(c,t){
-    removePreview();if(!c)return;
+    const key=c?c.dataset.date+"|"+c.dataset.period+"|"+t.task_id+"|"+t.minutes:"";
+    if(key===previewKey)return;
+    removePreview();if(!c)return;previewKey=key;
     const reason=conflict(c,t);
     preview=cell("drop-preview"+(reason?" invalid":""),c.dataset.clock+" · "+t.minutes+" 分鐘"+(reason?" ｜"+reason:" ｜"+(t.title||"")));
     const col=days.findIndex(d=>d.date===c.dataset.date)+2;
@@ -215,7 +219,7 @@ export default function(component) {
     if(frame)cancelAnimationFrame(frame);frame=0;
     a.source.classList.remove("drag-source");root.classList.remove("drag-active");removePreview();
     if(a.source.hasPointerCapture(e.pointerId))a.source.releasePointerCapture(e.pointerId);
-    if(cancelled)return;
+    if(cancelled){clearChoice();return;}
     if(!a.moved){choose(a.task,a.source);return;}
     const c=targetAt(e.clientX,e.clientY);
     if(c){if(!commit(c,a.task))choose(a.task,a.source);}
@@ -304,6 +308,8 @@ export default function(component) {
       c.title=d.date+" "+String(p.hour).padStart(2,"0")+":"+(half?"30":"00");
       c.dataset.date=d.date;c.dataset.period=period;c.dataset.clock=stamp.slice(11);c.dataset.row=String(k*2+2+half);
       c.onclick=()=>{if(!preferenceMode&&selected)commit(c,selected);};
+      c.tabIndex=past?-1:0;c.setAttribute("role","button");c.setAttribute("aria-label",c.title);
+      c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();if(!preferenceMode&&selected)commit(c,selected);}};
       if(preferenceMode&&!past){
         c.style.touchAction="none";
         c.onpointerdown=(e)=>{
@@ -315,6 +321,7 @@ export default function(component) {
         };
       }
       pos(c,i+2,k*2+2+half);
+      gridCells[(k*2+half)*days.length+i]=c;
      }
     });
   });
