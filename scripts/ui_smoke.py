@@ -139,16 +139,16 @@ def main():
                     # new physical drag; otherwise the drag begins on a stale node.
                     page.wait_for_timeout(1000)
 
-                    # Use a conflict-free weekend morning, not T+1, which
-                    # may be a Monday with a 09:00 class.
+                    # 11:00–13:00 on T+1 is free in every weekday of the
+                    # standard fixture and inside every pending task deadline.
+                    # A weekend-only target can exceed a five-day deadline.
                     source_locator = page.locator(".cards .card").first
                     source_locator.evaluate("(el) => el.scrollIntoView({block:'center', inline:'nearest'})")
                     page.wait_for_timeout(300)
-                    from datetime import date
-                    dates = page.locator(".matrix .cell[data-clock='08:00']:not(.past)").evaluate_all(
+                    dates = page.locator(".matrix .cell[data-clock='08:00']").evaluate_all(
                         "(cells) => cells.map(c => c.dataset.date)")
-                    target_day = next(d for d in dates if date.fromisoformat(d).weekday() >= 5)
-                    target_locator = page.locator(f".matrix .cell[data-date='{target_day}'][data-clock='08:00']")
+                    target_day = dates[1]
+                    target_locator = page.locator(f".matrix .cell[data-date='{target_day}'][data-clock='11:00']")
                     page.evaluate("""() => {
                       window.__cpDragTrace = [];
                       for (const type of ["pointerdown","pointerup","pointercancel"]) {
@@ -200,7 +200,7 @@ def main():
                     expect(page.get_by_role("button", name="確認偏好並一鍵安排")).to_be_visible()
                     # The top row T+3 / 08:00 has no fixed classes or existing
                     # study schedule in the demonstration fixture.
-                    green_day = next(d for d in dates if d != target_day)
+                    green_day = dates[3]
                     page.locator(f".matrix .cell[data-date='{green_day}'][data-clock='08:00']").click()
                     expect(page.locator(".matrix .cell.preferred")).to_have_count(2, timeout=25000)
                     # Confirm triggers automatic fill; manually placed task stays untouched.
