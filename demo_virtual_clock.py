@@ -146,11 +146,13 @@ def run(request):
                 target = next_due() if action == "next" else now + timedelta(minutes=int(request["minutes"]))
                 if target is None or not now <= target <= now + timedelta(days=7):
                     raise ValueError("沒有七日內的下一個提醒，請先開啟提醒或安排新任務")
-                # Tick every virtual minute, not just at the destination; no missed
-                # due events from a jump larger than the production catch-up window.
+                # Process each due event before reaching the destination, rather than
+                # scanning every empty minute of a multi-day jump.
                 tick()
                 while clock[0] < target:
-                    clock[0] = min(clock[0] + timedelta(minutes=1), target)
+                    due = next_due()
+                    step = due if due and due > clock[0] else (clock[0] + timedelta(minutes=1) if due else target)
+                    clock[0] = min(step, target)
                     tick()
             elif action == "board":
                 a = request["board"]
