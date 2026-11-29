@@ -233,7 +233,13 @@ def main():
                         mobile.locator(".cards .card").first.evaluate("(el) => el.scrollIntoView({block:'center',inline:'nearest'})")
                         mobile.wait_for_timeout(400)
                         src = mobile.locator(".cards .card").first.bounding_box()
-                        dst = mobile.locator(".matrix .cell").nth(1).bounding_box()
+                        # DOM order is date then half-hour inside each period.
+                        # nth(1) is TODAY 08:30, not tomorrow 08:00.
+                        mobile_days = mobile.locator(".matrix .cell[data-clock='08:00']").evaluate_all(
+                            "(cells) => cells.map(c => c.dataset.date)")
+                        touch_target = mobile.locator(f".matrix .cell[data-date='{mobile_days[1]}'][data-clock='08:00']")
+                        assert "past" not in (touch_target.get_attribute("class") or "").split()
+                        dst = touch_target.bounding_box()
                         assert src is not None and dst is not None
                         x1, y1 = src["x"] + 16, src["y"] + src["height"]/2
                         x2, y2 = dst["x"] + dst["width"]/2, dst["y"] + dst["height"]/2
@@ -252,17 +258,23 @@ def main():
                         # Tap-to-place remains available after a normal rerender.
                         mobile.locator(".cards .card").first.tap()
                         expect(mobile.locator(".selection-hint")).to_be_visible()
-                        mobile.locator(".matrix .cell").nth(2).tap()
+                        # The next task may need more than 60 minutes; noon
+                        # on T+2 is free for up to two hours in this fixture.
+                        mobile.locator(f".matrix .cell[data-date='{mobile_days[2]}'][data-clock='11:00']").tap()
                         expect(mobile.locator(".cards .card")).to_have_count(6, timeout=25000)
                         expect(mobile.locator(".event.study")).to_have_count(5)
                         print("Mobile Chromium: touch drag and tap-to-place passed", flush=True)
+                    except Exception:
+                        mobile.screenshot(path=str(output_dir / "classpulse-ui-smoke-failure.png"), full_page=True)
+                        raise
                     finally:
                         mobile.close()
 
                     assert not errors, "JavaScript errors: " + "; ".join(errors)
                     print("通過：日週月檢視、五步引導、LINE 一日 Mock、七日拖排與一鍵填滿")
                 except Exception:
-                    page.screenshot(path=str(output_dir / "classpulse-ui-smoke-failure.png"), full_page=True)
+                    if not (output_dir / "classpulse-ui-smoke-failure.png").exists():
+                        page.screenshot(path=str(output_dir / "classpulse-ui-smoke-failure.png"), full_page=True)
                     raise
                 finally:
                     browser.close()
