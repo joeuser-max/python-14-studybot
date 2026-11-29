@@ -7,6 +7,7 @@ HTML = """
   <aside class="deck"><header><strong>待排任務</strong><small class="count"></small></header>
     <small>拖曳卡片至行事曆，放開即吸附半小時格；也可點卡片、再點時段。右側／底部把手調整 30 分鐘。</small>
     <section class="cards"></section>
+    <div class="deck-nav"><button type="button" class="deck-prev">上一批任務</button><button type="button" class="deck-next">下一批任務</button></div>
     <button class="autofill">一鍵安排剩餘任務</button>
     <div class="preference-controls">
       <button class="pref-clear" type="button">清除全部綠色偏好</button>
@@ -81,13 +82,14 @@ border-left:3px solid;min-height:0}
 .event{font-size:9px}} @media(max-width:700px){.wb{display:block}.deck{margin-bottom:10px}
 .cards{flex-direction:row;flex-wrap:wrap;max-height:210px;overflow-y:auto;overscroll-behavior:contain}.board{overflow-x:auto}.matrix{min-width:650px;grid-template-rows:37px repeat(32,32px)}}
 .card,.event.study{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.card{min-width:66%;min-height:54px}.card .grip{min-width:16px;height:32px}
+.card{min-width:49%;min-height:54px}.card .grip{min-width:16px;height:32px}
 .event .resize-handle{height:10px}.wb.drag-active{cursor:grabbing}.drag-source{opacity:.55}
 .selection-hint{position:sticky;left:0;top:0;z-index:12;font-size:12px;color:#2453a5;background:#eef5ff;border-radius:6px;padding:5px 7px;margin:4px 0;min-height:28px;visibility:hidden;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .selection-hint.active{visibility:visible}.drop-preview{z-index:9;pointer-events:none;border:2px dashed #3166cc!important;border-radius:5px;background:#d4e5ffb8;overflow:hidden;font-size:11px;color:#173c7f;padding:3px;line-height:1.2}
 .drop-preview.invalid{border-color:#c94352!important;background:#ffcdd2c9;color:#8b1c32}
+.deck-nav{display:none;gap:6px;margin-top:5px}.deck-nav button{flex:1;border:1px solid #94a3b8;border-radius:5px;padding:5px;background:white;color:#24334a;font-size:11px}@media(max-width:700px){.deck-nav{display:flex}}
 .wb.drag-active .matrix{cursor:grabbing}.event.study.selected{outline:2px solid #3166cc;outline-offset:-1px}
-@media(max-width:700px){.card{width:calc(50% - 4px)!important;min-width:0}.card .info{white-space:normal}.event .resize-handle{height:12px}.selection-hint{max-width:calc(100vw - 65px)}}
+@media(max-width:700px){.card{min-width:49%}.card .info{white-space:normal}.event .resize-handle{height:12px}.selection-hint{max-width:calc(100vw - 65px)}}
 """
 
 JS = r"""
@@ -251,6 +253,8 @@ export default function(component) {
   // Clear any transient state left by a Streamlit component rerender.
   root.classList.remove("drag-active");hint.classList.remove("active");
   root.querySelector(".count").textContent=tasks.length+" 項";
+  root.querySelector(".deck-prev").onclick=()=>deck.scrollBy({top:-160,behavior:"smooth"});
+  root.querySelector(".deck-next").onclick=()=>deck.scrollBy({top:160,behavior:"smooth"});
   const fillButton=root.querySelector(".autofill");
   fillButton.textContent=preferenceMode?"確認偏好並一鍵安排":"一鍵安排：標記綠色偏好";
   fillButton.onclick=()=>send({type:preferenceMode?"fill":"pref_begin"});
@@ -268,11 +272,11 @@ export default function(component) {
     let minutes=Number(t.minutes)||Number(t.blocks||1)*60;
     let blocks=Math.ceil(minutes/60);
     const card=cell("card"+(t.is_ai?" ai":""),"");
-    card.style.width=Math.min(100,24+minutes/60*19)+"%";
+    card.style.width=Math.min(100,42+minutes/60*14)+"%";
     const info=cell("info",""),title=cell("title",t.title),subtitle=cell("subtitle","");
     const update=()=>{blocks=Math.ceil(minutes/60);
       subtitle.textContent=t.subject+"｜"+minutesLabel(minutes)+"｜期限 "+(t.deadline_at||t.deadline);
-      card.style.width=Math.min(100,24+minutes/60*19)+"%";};
+      card.style.width=Math.min(100,42+minutes/60*14)+"%";};
     update();info.append(title,subtitle);
     const grip=cell("grip","");grip.title="橫向拖曳改變長度";
     card.append(info,grip);
