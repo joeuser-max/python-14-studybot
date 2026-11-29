@@ -403,6 +403,7 @@ def board_payload(user_id: str, now: datetime | None = None) -> dict:
             continue
         scheduled.append({
             "task_id": task_id, "title": task["title"], "subject": task["subject"],
+            "deadline": task["deadline"], "deadline_at": task.get("deadline_at", ""),
             "day": start.date().isoformat(), "hour": start.hour+start.minute/60,
             "start": start.isoformat(), "end": end.isoformat(),
             "blocks": max(1, ceil((end - start).total_seconds() / 3600)),
