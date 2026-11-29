@@ -123,6 +123,7 @@ def main():
                     expect(page.locator(".matrix .cell")).to_have_count(224)
                     # Resize a pending card by dragging its right-hand handle.
                     grip = page.locator(".cards .card").first.locator(".grip")
+                    grip.scroll_into_view_if_needed()
                     bounds = grip.bounding_box()
                     assert bounds is not None
                     center_x = bounds["x"] + bounds["width"] / 2
@@ -138,29 +139,38 @@ def main():
                     # new physical drag; otherwise the drag begins on a stale node.
                     page.wait_for_timeout(1000)
 
-                    # Select a visible top-row empty destination. Earlier the
-                    # T+4 20:00 cell was outside the viewport, so dragging the
-                    # pointer moved the Streamlit wrapper rather than the task.
-                    # T+1 Saturday 08:00 is a valid unoccupied two-hour slot.
+                    # Use a conflict-free weekend morning, not T+1, which
+                    # may be a Monday with a 09:00 class.
+                    source_locator = page.locator(".cards .card").first
+                    source_locator.evaluate("(el) => el.scrollIntoView({block:'center', inline:'nearest'})")
+                    page.wait_for_timeout(300)
+                    from datetime import date
+                    dates = page.locator(".matrix .cell[data-clock='08:00']:not(.past)").evaluate_all(
+                        "(cells) => cells.map(c => c.dataset.date)")
+                    target_day = next(d for d in dates if date.fromisoformat(d).weekday() >= 5)
+                    target_locator = page.locator(f".matrix .cell[data-date='{target_day}'][data-clock='08:00']")
                     page.evaluate("""() => {
                       window.__cpDragTrace = [];
-                      for (const type of ["pointerdown","pointermove","pointerup","pointercancel"]) {
-                        document.addEventListener(type, (event) => {
-                          const name = event.target && event.target.className;
-                          window.__cpDragTrace.push(type + ":" + String(name));
+                      for (const type of ["pointerdown","pointerup","pointercancel"]) {
+                        document.addEventListener(type, event => {
+                          const first = event.composedPath()[0];
+                          window.__cpDragTrace.push(type + ":" + String(first && first.className));
                         }, true);
                       }
                     }""")
-                    # Physical mouse movement exercises the unified pointer engine.
-                    source = page.locator(".cards .card").first.bounding_box()
-                    target = page.locator(".matrix .cell").nth(1).bounding_box()
+                    source = source_locator.bounding_box()
+                    target = target_locator.bounding_box()
                     assert source is not None and target is not None
                     sx, sy = source["x"] + 17, source["y"] + source["height"] / 2
                     tx, ty = target["x"] + target["width"] / 2, target["y"] + target["height"] / 2
+                    assert 0 < sy < 900 and 0 < ty < 900, (source,target)
                     page.mouse.move(sx, sy)
                     page.mouse.down()
                     page.mouse.move(sx + 15, sy + 8, steps=4)
+                    expect(page.locator(".drag-source")).to_have_count(1, timeout=5000)
                     page.mouse.move(tx, ty, steps=18)
+                    expect(page.locator(".drop-preview")).to_be_visible(timeout=5000)
+                    assert page.locator(".drop-preview.invalid").count() == 0, page.locator(".drop-preview").inner_text()
                     page.mouse.up()
                     page.wait_for_timeout(900)
                     print("Pointer drag trace:", page.evaluate("window.__cpDragTrace"), flush=True)
@@ -173,6 +183,7 @@ def main():
                     # not by moving it back to pending. The task count stays four.
                     placed_handle=page.locator(".event.study").first.locator(".resize-handle")
                     expect(placed_handle).to_be_visible(timeout=25000)
+                    placed_handle.scroll_into_view_if_needed()
                     hb=placed_handle.bounding_box()
                     assert hb is not None
                     hx,hy=hb["x"]+hb["width"]/2,hb["y"]+hb["height"]/2
@@ -189,7 +200,8 @@ def main():
                     expect(page.get_by_role("button", name="確認偏好並一鍵安排")).to_be_visible()
                     # The top row T+3 / 08:00 has no fixed classes or existing
                     # study schedule in the demonstration fixture.
-                    page.locator(".matrix .cell").nth(3).click()
+                    green_day = next(d for d in dates if d != target_day)
+                    page.locator(f".matrix .cell[data-date='{green_day}'][data-clock='08:00']").click()
                     expect(page.locator(".matrix .cell.preferred")).to_have_count(2, timeout=25000)
                     # Confirm triggers automatic fill; manually placed task stays untouched.
                     page.get_by_role("button", name="確認偏好並一鍵安排").click()
@@ -218,7 +230,7 @@ def main():
                         mobile.get_by_text("展示模式（使用獨立的範例資料）", exact=False).click()
                         mobile.get_by_role("button", name="重設展示資料").click()
                         expect(mobile.locator(".cards .card")).to_have_count(8, timeout=25000)
-                        mobile.locator(".deck").evaluate("(el) => el.scrollIntoView({block:'start'})")
+                        mobile.locator(".cards .card").first.evaluate("(el) => el.scrollIntoView({block:'center',inline:'nearest'})")
                         mobile.wait_for_timeout(400)
                         src = mobile.locator(".cards .card").first.bounding_box()
                         dst = mobile.locator(".matrix .cell").nth(1).bounding_box()
@@ -233,6 +245,7 @@ def main():
                             cdp.send("Input.dispatchTouchEvent", {"type":"touchMove",
                                 "touchPoints":[{"x":x1+(x2-x1)*i/15,"y":y1+(y2-y1)*i/15}]})
                         expect(mobile.locator(".drop-preview")).to_be_visible(timeout=5000)
+                        assert mobile.locator(".drop-preview.invalid").count() == 0, mobile.locator(".drop-preview").inner_text()
                         cdp.send("Input.dispatchTouchEvent", {"type":"touchEnd","touchPoints":[]})
                         expect(mobile.locator(".cards .card")).to_have_count(7, timeout=25000)
                         expect(mobile.locator(".event.study")).to_have_count(4)
