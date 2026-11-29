@@ -144,16 +144,14 @@ def main():
                     # T+1 Saturday 08:00 is a valid unoccupied two-hour slot.
                     page.evaluate("""() => {
                       window.__cpDragTrace = [];
-                      for (const type of ["dragstart","dragenter","dragover","drop","dragend"]) {
+                      for (const type of ["pointerdown","pointermove","pointerup","pointercancel"]) {
                         document.addEventListener(type, (event) => {
                           const name = event.target && event.target.className;
                           window.__cpDragTrace.push(type + ":" + String(name));
                         }, true);
                       }
                     }""")
-                    # HTML5 DnD needs a real pointer journey to fire dragover/
-                    # drop reliably in Chrome (the direct drag_to shortcut can miss
-                    # nested CSS-grid destinations after a Streamlit remount).
+                    # Physical mouse movement exercises the unified pointer engine.
                     source = page.locator(".cards .card").first.bounding_box()
                     target = page.locator(".matrix .cell").nth(1).bounding_box()
                     assert source is not None and target is not None
@@ -165,7 +163,7 @@ def main():
                     page.mouse.move(tx, ty, steps=18)
                     page.mouse.up()
                     page.wait_for_timeout(900)
-                    print("HTML5 drag trace:", page.evaluate("window.__cpDragTrace"), flush=True)
+                    print("Pointer drag trace:", page.evaluate("window.__cpDragTrace"), flush=True)
                     problems = page.get_by_text("規劃操作未儲存：", exact=False).all_text_contents()
                     assert not problems, "排程操作被後端拒絕：" + " ; ".join(problems)
                     expect(page.locator(".cards .card")).to_have_count(7, timeout=25000)
@@ -208,6 +206,45 @@ def main():
                     page.get_by_role("tab", name="行事曆與拖排").click()
                     expect(page.locator(".cards .card.ai")).to_have_count(1,timeout=25000)
                     expect(page.locator(".cards .card.ai")).to_contain_text("30 分鐘")
+
+                    # Mobile-sized Chromium touch context: use real CDP touch
+                    # events, not HTML5 drag_to or a fabricated backend request.
+                    mobile = browser.new_page(viewport={"width": 430, "height": 1000},
+                                              has_touch=True, is_mobile=True, device_scale_factor=1)
+                    try:
+                        mobile.on("pageerror", lambda exc: errors.append(str(exc)))
+                        mobile.goto(URL, wait_until="domcontentloaded")
+                        expect(mobile.locator(".matrix .cell")).to_have_count(224, timeout=25000)
+                        mobile.get_by_text("展示模式（使用獨立的範例資料）", exact=False).click()
+                        mobile.get_by_role("button", name="重設展示資料").click()
+                        expect(mobile.locator(".cards .card")).to_have_count(8, timeout=25000)
+                        mobile.locator(".deck").evaluate("(el) => el.scrollIntoView({block:'start'})")
+                        mobile.wait_for_timeout(400)
+                        src = mobile.locator(".cards .card").first.bounding_box()
+                        dst = mobile.locator(".matrix .cell").nth(1).bounding_box()
+                        assert src is not None and dst is not None
+                        x1, y1 = src["x"] + 16, src["y"] + src["height"]/2
+                        x2, y2 = dst["x"] + dst["width"]/2, dst["y"] + dst["height"]/2
+                        assert 0 < x1 < 430 and 0 < x2 < 430 and 0 < y1 < 1000 and 0 < y2 < 1000, (src, dst)
+                        cdp = mobile.context.new_cdp_session(mobile)
+                        cdp.send("Input.dispatchTouchEvent", {"type":"touchStart",
+                            "touchPoints":[{"x":x1,"y":y1}]})
+                        for i in range(1, 16):
+                            cdp.send("Input.dispatchTouchEvent", {"type":"touchMove",
+                                "touchPoints":[{"x":x1+(x2-x1)*i/15,"y":y1+(y2-y1)*i/15}]})
+                        expect(mobile.locator(".drop-preview")).to_be_visible(timeout=5000)
+                        cdp.send("Input.dispatchTouchEvent", {"type":"touchEnd","touchPoints":[]})
+                        expect(mobile.locator(".cards .card")).to_have_count(7, timeout=25000)
+                        expect(mobile.locator(".event.study")).to_have_count(4)
+                        # Tap-to-place remains available after a normal rerender.
+                        mobile.locator(".cards .card").first.tap()
+                        expect(mobile.locator(".selection-hint")).to_be_visible()
+                        mobile.locator(".matrix .cell").nth(2).tap()
+                        expect(mobile.locator(".cards .card")).to_have_count(6, timeout=25000)
+                        expect(mobile.locator(".event.study")).to_have_count(5)
+                        print("Mobile Chromium: touch drag and tap-to-place passed", flush=True)
+                    finally:
+                        mobile.close()
 
                     assert not errors, "JavaScript errors: " + "; ".join(errors)
                     print("通過：日週月檢視、五步引導、LINE 一日 Mock、七日拖排與一鍵填滿")
