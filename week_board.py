@@ -57,7 +57,7 @@ display:flex;align-items:center;justify-content:center;flex-direction:column}
 .period{background:#f7f9fc;display:flex;align-items:center;justify-content:center;
 gap:4px;font-size:10px}
 .period b{font-size:12px}
-.cell{background:#fff;cursor:copy;touch-action:pan-y}
+.cell{background:#fff;cursor:copy;touch-action:pan-x pan-y}
 .cell.preferred{background:#b9e4ce;box-shadow:inset 0 0 0 1px #23845b}
 .cell.paintable{cursor:crosshair}
 .cell.past{background:#eff1f4;cursor:not-allowed}
