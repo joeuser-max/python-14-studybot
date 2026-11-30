@@ -1,6 +1,6 @@
 # ClassPulse｜第 14 組 — 主動式學習回饋與規劃助手
 
-> **Final 3.0：已完成本機內部展示驗收；支援離線展示及本機 LINE 服務。**
+> **Final 3.1：支援離線展示及已設定的 macOS 內部 LINE 服務；固定 ngrok 入口已於本機恢復啟動，通用固定網域支援仍待整合。**
 
 ## Problem｜為什麼需要 ClassPulse？
 
@@ -24,7 +24,7 @@ ClassPulse 的出發點是降低這些摩擦：**在想法出現時立即捕捉�
 | 行事曆互通 | 支援 Google、Outlook、Apple 等行事曆的標準 ICS 檔案匯入及七日計畫匯出，可將計畫帶到支援 ICS 的手機行事曆，並納入外部行程的衝突檢查。 |
 | 進度追蹤與自我理解 | 持續保存筆記、課後自評、安排及實際回報，提供任務完成率、LINE 回報指標與 Focus XP；讓使用者回顧自身學習節奏，而非僅看待辦清單。 |
 | 同儕學習與 AI 教練 | 自願交換匿名訓練節奏 JSON，或將 2–12 份模板彙整；AI 可將參考節奏適配至自己的課表與期限，建議仍需驗證及確認。 |
-| 一站式服務管理 | 已設定的 macOS 環境透過 `classpulse.sh` 管理 Web、LINE 路由及常駐 Worker，統一啟動、狀態檢查、日誌與停止；使用者不需每次手動觸發提醒。 |
+| 一站式服務管理 | 已設定的 macOS 環境透過 `classpulse.sh` 管理 Web、LINE 路由及常駐 Worker，統一狀態檢查、日誌與停止；原始 Flask 與外部固定 Tunnel 目前仍需獨立啟動。 |
 
 ## 使用閉環
 
@@ -120,16 +120,26 @@ py -3.11 -m venv .venv
 
 開發過程使用 AI 協助規格、程式、除錯與文件，實際採用內容經人工判斷及測試；過程見 [AI 協作紀錄](docs/ai-log.md)。產品內建 AI 用於筆記整理與疑問候選，須使用者同意才連外；任務與排程由使用者確認，合法性由程式規則檢查。
 
-- [本機一鍵啟動與維運](docs/local-launcher.md)
+- [本機啟動與維運](docs/local-launcher.md)
 - [主線整合與驗收規則](docs/main-integration-plan.md)
 
 ### 啟動已設定好的 macOS 內部展示服務
+
+先閱讀 [本機啟動與故障恢復手冊](docs/local-launcher.md)。離線展示不需要下列服務。
+
+- Terminal A：啟動原始 Legacy Flask（127.0.0.1:5000），清除繼承的 LINE 憑證及資料路徑變數，使用原始專案的私有設定。
+- Terminal B：啟動既有外部 HTTPS Tunnel，轉發至 Caddy（127.0.0.1:18080）。
+- Terminal C：在 staging worktree 先驗證 Legacy 的 signed empty probe，再啟動：
 
 ```bash
 bash classpulse.sh start
 ```
 
-既有 staging 環境、原始 Flask 5000 及現有 HTTPS Tunnel 為前置條件。另一個 Terminal 可使用 `bash classpulse.sh status`、`bash classpulse.sh logs worker`、`bash classpulse.sh stop`。第一次設定請閱讀維運手冊；不要將 Token、環境檔或個人資料提交至 GitHub。公開部署、雙帳號實機及新 Tunnel 模式尚未驗收。
+三個前景程序都需保持運行。另開 Terminal 使用 `bash classpulse.sh status`、`bash classpulse.sh logs`、`bash classpulse.sh stop`（只停止 Launcher 管理的程序）。
+
+2026-11-30 本機已以 ngrok 固定開發網域恢復啟動；**目前 GitHub 的 Launcher 仍只接受 Quick Tunnel 格式**，固定 ngrok 需本機專屬 allowlist 修正及私有 Origin 設定，不能直接以全新 clone 使用。詳見維運手冊與 [Issue #26](https://github.com/joeuser-max/python-14-studybot/issues/26)。Quick Tunnel 過期時才考慮 `start --new-tunnel`；若 429，不要連續重試。
+
+固定網域可避免每次重啟修改 LINE Console，但仍需確認實際 LINE Login、Webhook Verify、提醒及重啟持久化。不要提交 Token、環境檔、私人資料或備份。公開部署與雙帳號實機驗收仍未完成。
 
 ---
 
