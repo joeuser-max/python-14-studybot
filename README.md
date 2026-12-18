@@ -2,6 +2,8 @@
 
 > **Final 3.1：支援離線展示及已設定的 macOS 內部 LINE 服務；固定 ngrok 入口已於本機恢復啟動，通用固定網域支援仍待整合。**
 
+**期末評分資料**　[AI 協作歷程與實際分工](docs/ai-collaboration/README.md) · [開發期間的 AI 紀錄](docs/ai-collaboration/04-history.md) · [分支整合核對表](docs/ai-collaboration/05-branches.md)
+
 ## Problem｜為什麼需要 ClassPulse？
 
 > *“And you write that idea down so you won’t forget it.”*
@@ -71,7 +73,10 @@ flowchart LR
 
 ## 團隊與版本
 
-第 14 組：蕭博軒、莊育哲。原始分工為 A 模組（資料管理、網頁與 AI 分析）及 B 模組（LINE 互動、排程與提醒），最終共同整合為 ClassPulse。
+第 14 組原以 A、B 模組分工，後續兩人都參與 LINE 與排程開發。詳見[分工與驗收依據](docs/ai-collaboration/README.md)。
+
+- **蕭博軒（Onlynotonly）** 負責資料管理、Streamlit 與 AI 分析，主導七日拖排、筆記逐題轉任務和個人版 LINE 整合。與 AI 協作開發 Gemini、提醒及局部重排，並負責實機驗收、主線整合、跨平台測試與維運文件。
+- **莊育哲（joeuser-max）** 建立團隊庫，開發早期讀書排程、提醒與 LINE Webhook，擴充日週月行事曆、課後自評、筆記 AI 整理、附件及未完成進度重排。
 
 ## 主要程式檔案
 

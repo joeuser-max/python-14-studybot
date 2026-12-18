@@ -1,5 +1,9 @@
 # AI 協作紀錄
 
+**[從題目、規格到實機展示的協作歷程與實際分工](ai-collaboration/README.md)** · [歷史分支中的 AI 紀錄](ai-collaboration/04-history.md) · [分支核對表](ai-collaboration/05-branches.md)
+
+以下保留原有的案例摘要，完整技術歷程按開發順序收錄在上方連結。
+
 ## 協作方式
 
 開發期間使用生成式 AI 協助需求分析、架構設計、
